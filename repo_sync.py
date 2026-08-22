@@ -53,8 +53,43 @@ def list_repos(owner=None, org=None, include_forks=False):
     return sorted(repos)
 
 
-def dest_for(root, repo):
-    return root / repo.replace("/", "__")
+_auth_user_cache = None
+
+
+def authenticated_user():
+    global _auth_user_cache
+    if _auth_user_cache is None:
+        ok, out = run(["gh", "api", "user", "--jq", ".login"])
+        _auth_user_cache = out.strip() if ok and out.strip() else ""
+    return _auth_user_cache
+
+
+def dest_candidates(root, repo):
+    owner, _, name = repo.partition("/")
+    legacy = root / repo.replace("/", "__")
+    if owner and owner.lower() == authenticated_user().lower():
+        return [root / name, legacy]
+    return [legacy, root / name]
+
+
+def _origin_matches(dest, repo):
+    ok, url = run(["git", "-C", str(dest), "remote", "get-url", "origin"])
+    if not ok:
+        return False
+    match = GITHUB_URL_RE.search(url.strip())
+    return bool(match and match.group(1).lower() == repo.lower())
+
+
+def resolve_dest(root, repo):
+    fallback = None
+    for cand in dest_candidates(root, repo):
+        if (cand / ".git").exists():
+            if _origin_matches(cand, repo):
+                return cand
+            continue
+        if not cand.exists() and fallback is None:
+            fallback = cand
+    return fallback
 
 
 def scan_folder(root):
@@ -74,8 +109,11 @@ def scan_folder(root):
 
 
 def sync_repo(repo, root, use_ssh=False):
-    dest = dest_for(root, repo)
-    if dest.exists() and (dest / ".git").exists():
+    dest = resolve_dest(root, repo)
+    if dest is None:
+        primary = dest_candidates(root, repo)[0]
+        return ERROR, f"name conflict: '{primary}' exists but belongs to a different repository"
+    if (dest / ".git").exists():
         ok, out = run(["git", "-C", str(dest), "fetch", "--all", "--prune"])
         if not ok:
             return ERROR, f"fetch failed:\n{out.strip()}"

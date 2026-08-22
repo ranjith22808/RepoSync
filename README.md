@@ -36,8 +36,11 @@ python gui.py
 3. Click **Load from GitHub** to list repositories and see which are on disk
 4. Use **Clone Missing**, **Sync Existing**, or **Sync All**
 
-Repos are stored one folder per repository (`owner__repo` for forks of other
-owners). Settings are remembered between runs.
+Your own repositories are stored as plain folders (`E:\RepoBackup\StaffManager`).
+Forks and repos from orgs or other users keep an `owner__name` prefix so they
+never collide with your own. Backups made with the older `owner__name` layout
+are detected via their git remote and updated in place - nothing is re-cloned.
+Settings are remembered between runs.
 
 ## CLI
 
